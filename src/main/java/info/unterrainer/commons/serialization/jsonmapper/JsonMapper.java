@@ -1,10 +1,13 @@
 package info.unterrainer.commons.serialization.jsonmapper;
 
+import java.io.IOException;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
+import java.util.function.Consumer;
 
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonMappingException;
@@ -12,6 +15,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
+import com.fasterxml.jackson.databind.deser.DeserializationProblemHandler;
 import com.fasterxml.jackson.databind.introspect.AnnotatedClass;
 import com.fasterxml.jackson.databind.introspect.JacksonAnnotationIntrospector;
 import com.fasterxml.jackson.databind.type.TypeFactory;
@@ -58,6 +62,46 @@ public class JsonMapper {
 		});
 
 		return s;
+	}
+
+	/**
+	 * Reads a value that names no constant of its enum as {@code null} instead of
+	 * failing the whole document, and tells the listener about each one.
+	 * <p>
+	 * Meant for a client reading what a newer server sends: a constant added on
+	 * the server would otherwise make every document that carries it unreadable
+	 * until the client is updated. Leave it off where an unknown value is an
+	 * error the sender has to hear about, such as a server reading a request.
+	 *
+	 * @param listener called for every value read as {@code null}; may be
+	 *                 {@code null}
+	 * @return this mapper
+	 */
+	public JsonMapper readUnknownEnumValuesAsNull(final Consumer<UnknownEnumValue> listener) {
+		objectMapper.addHandler(new DeserializationProblemHandler() {
+
+			@Override
+			public Object handleWeirdStringValue(final DeserializationContext ctxt, final Class<?> targetType,
+					final String valueToConvert, final String failureMsg) throws IOException {
+				return unknown(ctxt, targetType, valueToConvert);
+			}
+
+			@Override
+			public Object handleWeirdNumberValue(final DeserializationContext ctxt, final Class<?> targetType,
+					final Number valueToConvert, final String failureMsg) throws IOException {
+				return unknown(ctxt, targetType, String.valueOf(valueToConvert));
+			}
+
+			private Object unknown(final DeserializationContext ctxt, final Class<?> targetType, final String value) {
+				if (!targetType.isEnum())
+					return NOT_HANDLED;
+				if (listener != null)
+					listener.accept(new UnknownEnumValue(targetType, value,
+							ctxt.getParser().getParsingContext().pathAsPointer().toString()));
+				return null;
+			}
+		});
+		return this;
 	}
 
 	public TypeFactory getTypeFactory() {

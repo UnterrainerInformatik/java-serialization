@@ -48,3 +48,15 @@ String input = "{\"string\":\"gluppy\",\"blah\":\"platy\"}";
 SimpleJson json = mapper.fromStringTo(SimpleJson.class, input);
 ```
 
+
+## Unknown enum values
+
+By default a value that names no constant of its enum fails the whole document. A client reading what a newer server sends can read such a value as `null` instead, and hear about each one:
+
+```java
+JsonMapper mapper = JsonMapper.create()
+    .readUnknownEnumValuesAsNull(u -> log.warn("unknown {} [{}] at [{}], read as null",
+        u.getEnumClass().getSimpleName(), u.getValue(), u.getPath()));
+```
+
+`getPath()` is a JSON pointer such as `/entries/3/unit`. Leave it off where an unknown value is an error the sender must hear about, such as a server reading a request.
